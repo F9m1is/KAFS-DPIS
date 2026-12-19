@@ -68,7 +68,7 @@ aside{height:100vh;height:100dvh}
 /* ★ 설정은 이 한 줄뿐입니다: Apps Script 배포 후 받은 웹앱 URL을 붙여넣으세요 */
 const API = "https://script.google.com/macros/s/AKfycbzi7Lck7osobCqK5EXikxUQELOPHqWyx59pLHO-nxg5N0-gl-TXEqEL96rsyKDQJxLc8Q/exec";
 
-const MENU=[["조회",[["profile","개인 자력 조회"],["promo","진급 조회"],["disc","징계 조회"],["post","보직 조회"],["roster","인원 현황표"]]],["신청",[["leave","휴가 신청"],["move","전입·전출 신청"]]],["관리",[["admin","관리자 대시보드"]]]];
+const MENU=[["조회",[["profile","개인 자력 조회"],["promo","인사변동 조회"],["disc","징계 조회"],["post","보직 조회"],["roster","인원 현황표"]]],["신청",[["leave","휴가 신청"],["move","전입·전출 신청"]]],["관리",[["admin","관리자 대시보드"]]]];
 let D=null,view="profile",tok=sessionStorage.getItem("k")||"",DDV={},ONDD={},atab="queue",ADM={};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
