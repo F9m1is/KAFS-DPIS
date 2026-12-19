@@ -17,7 +17,10 @@ aside{background:var(--teal);color:#fff;padding:22px 12px;position:sticky;top:0;
 nav button{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;background:none;border:0;color:#fff;padding:9px 10px;border-radius:6px;cursor:pointer;opacity:.85}
 nav button.on{background:#fff;color:var(--teal);font-weight:600;opacity:1}
 main{min-width:0}.top{display:flex;align-items:center;gap:12px;padding:16px 28px;background:#fff;border-bottom:1px solid var(--line)}
-.top h1{margin:0;font-size:19px;flex:1}.mb{display:none}
+.top h1{margin:0;font-size:19px;flex:none}.mb{display:none}
+.rfb{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:1px solid var(--line);border-radius:50%;background:#fff;color:var(--sub);cursor:pointer;font-size:15px;line-height:1;flex:none}
+.rfb:hover{color:var(--teal);border-color:var(--teal2);background:var(--tint)}
+.rfb.spin{pointer-events:none;color:var(--teal2)}.rfb.spin span{display:inline-block;animation:rot .7s linear infinite}
 .wrap{padding:24px 28px 60px;max-width:1060px}
 .card{background:#fff;border:1px solid var(--line);border-radius:4px;padding:20px 22px;margin-bottom:20px}
 .card h2{margin:0 0 12px;font-size:15px;padding-left:10px;border-left:4px solid var(--teal)}
@@ -62,11 +65,11 @@ aside{height:100vh;height:100dvh}
 <div id="bar"></div>
 <div class="app">
 <aside id="side"><button class="btn sm ln xb" id="xb" style="margin:0 10px 14px;width:calc(100% - 20px)">메뉴 닫기</button><div class="brand"><small id="bs"></small><b id="bt">KAFS</b></div><nav id="nav"></nav></aside><div class="bd" id="bd"></div>
-<main><div class="top"><button class="btn sm mb" id="mb">메뉴</button><h1 id="title"></h1></div><div class="wrap" id="view"></div></main>
+<main><div class="top"><button class="btn sm mb" id="mb">메뉴</button><h1 id="title"></h1><button class="rfb" id="rf" type="button" title="새로고침" aria-label="새로고침"><span>↻</span></button></div><div class="wrap" id="view"></div></main>
 </div>
 <script>
 /* ★ 설정은 이 한 줄뿐입니다: Apps Script 배포 후 받은 웹앱 URL을 붙여넣으세요 */
-const API = "https://script.google.com/macros/s/AKfycbzi7Lck7osobCqK5EXikxUQELOPHqWyx59pLHO-nxg5N0-gl-TXEqEL96rsyKDQJxLc8Q/exec";
+const API = "https://script.google.com/macros/s/AKfycbxmp1vY3GWOLqXNFohaI8YV3g-CjVAIJ8jeI74BPEQMQ3kJCBuBEW39F4-Cft1J-55v-Q/exec";
 
 const MENU=[["조회",[["profile","개인 자력 조회"],["promo","인사변동 조회"],["disc","징계 조회"],["post","보직 조회"],["roster","인원 현황표"]]],["신청",[["leave","휴가 신청"],["move","전입·전출 신청"]]],["관리",[["admin","관리자 대시보드"]]]];
 let D=null,view="profile",tok=sessionStorage.getItem("k")||"",DDV={},ONDD={},atab="queue",ADM={};
@@ -76,6 +79,8 @@ const days=s=>Math.floor((new Date(D.today)-new Date(s))/864e5)+1;
 const pill=(c,t)=>`<span class="pill ${c}">${t}</span>`;
 const tbl=(h,r,e)=>r.length?`<div class="sc"><table><thead><tr>${h.map(x=>`<th>${x}</th>`).join("")}</tr></thead><tbody>${r.map(c=>`<tr>${c.map(x=>`<td${x&&x.l?' class="l"':""}>${x&&x.h!==undefined?x.h:x}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`:`<div class="empty">${e||"기록이 없습니다."}</div>`;
 const L=s=>({l:1,h:esc(s)});
+/* 직책 목록(하드코딩): 수뇌부 = 단장/부단장, 그 외 각 과 = 과장/부과장/과원 */
+const PL=d=>d==="수뇌부"?["단장","부단장"]:["과장","부과장","과원"];
 
 async function api(action,data){
   if(API.startsWith("여기에"))return{ok:false,msg:"index.html 상단의 API 주소를 먼저 입력하세요."};
@@ -83,7 +88,7 @@ async function api(action,data){
   catch(e){return{ok:false,msg:"서버에 연결하지 못했습니다."}}
   finally{bar(0)}
 }
-async function refresh(){const j=await api("load");if(j.ok){D=j;try{localStorage.setItem("kd",JSON.stringify(j))}catch(e){}}return j}
+async function refresh(fresh){const j=await api("load",fresh?{fresh:1}:undefined);if(j.ok){D=j;try{localStorage.setItem("kd",JSON.stringify(j))}catch(e){}}return j}
 let last=0,busy=0,spin="";
 const loadingHtml=()=>`<div class="empty"><i class="sp big"></i>불러오는 중…</div>`;
 function setSpin(v){spin=v;document.querySelectorAll("nav button").forEach(b=>{const s=b.querySelector(".sp");if(s)s.remove();if(v&&b.dataset.go===v)b.insertAdjacentHTML("beforeend",'<i class="sp"></i>')})}
@@ -92,7 +97,7 @@ function side(o){$("#side").classList.toggle("open",o);$("#bd").classList.toggle
 /* 백그라운드 갱신: 화면은 그대로 두고, 데이터가 달라졌을 때만 다시 그림 */
 async function sync(force){
  if(!force&&Date.now()-last<20000)return;last=Date.now();setSpin(view);
- const o=JSON.stringify([D,ADM.reqs]),j=await refresh();if(view==="admin"&&tok)await loadAdmin();setSpin("");
+ const o=JSON.stringify([D,ADM.reqs]),j=await refresh(force);if(view==="admin"&&tok)await loadAdmin();setSpin("");
  const a=document.activeElement&&document.activeElement.tagName;
  if(j.ok&&JSON.stringify([D,ADM.reqs])!==o&&!document.querySelector(".ov")&&a!=="INPUT"&&a!=="TEXTAREA")render();
 }
@@ -110,9 +115,13 @@ function dd(id,items,ph,onpick){ONDD[id]=onpick;const it=items.find(i=>i.v===DDV
 const sv=a=>a.map(x=>({v:x,l:x}));
 document.addEventListener("click",e=>{
  if(!e.target.closest("aside,#mb"))side(false);
+ if(e.target.closest(".dds"))return; // 검색창을 눌러도 목록이 닫히지 않게
  const b=e.target.closest(".ddb");document.querySelectorAll(".dd.open").forEach(d=>{if(!b||d!==b.parentNode)d.classList.remove("open")});
  if(b){b.parentNode.classList.toggle("open");return}
- const i=e.target.closest(".ddi");if(i){const d=i.closest(".dd"),id=d.dataset.dd;DDV[id]=i.dataset.v;d.querySelector(".ddb").textContent=i.textContent;d.classList.remove("open");ONDD[id]&&ONDD[id](i.dataset.v);return}
+ const i=e.target.closest(".ddi");if(i){e.preventDefault(); // label 안에서 버튼이 다시 눌려 목록이 재오픈되는 것 방지
+  const d=i.closest(".dd"),id=d.dataset.dd;DDV[id]=i.dataset.v;d.querySelector(".ddb").textContent=i.textContent;d.classList.remove("open");
+  const s=d.querySelector(".dds");if(s){s.value="";d.querySelectorAll(".ddi").forEach(x=>x.style.display="")}
+  ONDD[id]&&ONDD[id](i.dataset.v);return}
  const g=e.target.closest("[data-go]");if(g){go(g.dataset.go);return}
  const a=e.target.closest("[data-a]");if(a){if(a.classList.contains("ld"))return;a.classList.add("ld");Promise.resolve(act(a.dataset.a,a.dataset.id,a.dataset.id2)).finally(()=>a.classList.remove("ld"))}
 });
@@ -121,6 +130,9 @@ $("#mb").onclick=()=>side(!$("#side").classList.contains("open"));
 $("#xb").onclick=$("#bd").onclick=()=>side(false);
 document.addEventListener("keydown",e=>{if(e.key==="Escape")side(false)});
 addEventListener("resize",()=>{if(innerWidth>820)side(false)});
+/* 새로고침 버튼: 캐시를 무시하고 서버에서 최신 데이터를 다시 받아 옴 */
+$("#rf").onclick=async()=>{const b=$("#rf");if(b.classList.contains("spin"))return;b.classList.add("spin");
+ try{await sync(true);if(!document.querySelector(".ov"))render()}finally{b.classList.remove("spin")}};
 
 /* ── 화면 ── */
 const nickItems=()=>D.people.map(p=>({v:p["닉네임"],l:`${p["닉네임"]} (${p["계급"]} · ${p["부서"]})`}));
@@ -152,10 +164,15 @@ V.admin=()=>{
 };
 
 async function personForm(p){
- p=p||{};["pr","pd"].forEach(k=>delete DDV[k]);DDV.pr=p["계급"]||D.ranks[0];DDV.pd=p["부서"]||D.depts[0];
+ p=p||{};["pr","pd","pp"].forEach(k=>delete DDV[k]);DDV.pr=p["계급"]||D.ranks[0];DDV.pd=p["부서"]||D.depts[0];
+ const pick=(dept,cur)=>{const l=PL(dept);return l.includes(cur)?cur:(l.includes(D.config["기본직책"])?D.config["기본직책"]:l[0])};
+ DDV.pp=pick(DDV.pd,p["직책"]);
  const f=(id,l,v,t)=>`<label style="margin-bottom:10px">${l}<input class="in" id="${id}" type="${t||"text"}" value="${esc(v||"")}"></label>`;
- const ok=await modal(p["닉네임"]?"인원 수정":"신규 인원 등록",`<label style="margin-bottom:10px">닉네임${p["닉네임"]?" (수정 불가)":""}<input class="in" id="fn" value="${esc(p["닉네임"]||"")}" ${p["닉네임"]?"readonly":""}></label>`+`<label>계급${dd("pr",sv(D.ranks))}</label><label style="margin-top:10px">부서${dd("pd",sv(D.depts))}</label>`+f("fp","직책",p["직책"]||D.config["기본직책"])+f("fe","겸직",p["겸직"])+f("fj","임관일",p["임관일"]||D.today,"date"),
-  [{t:"취소",c:"ln",v:0},{t:"저장",v:1,on:async m=>{const r=await api("savePerson",{nick:m.querySelector("#fn").value.trim(),rank:DDV.pr,dept:DDV.pd,post:m.querySelector("#fp").value.trim(),extra:m.querySelector("#fe").value.trim(),join:m.querySelector("#fj").value,promo:p["진급일"]});if(!r.ok){await alertM("저장 실패",esc(r.msg));return false}}}]);
+ /* 부서를 바꾸면 해당 부서의 직책 목록으로 교체 */
+ const ppHtml=()=>dd("pp",sv(PL(DDV.pd)));
+ const deptHtml=dd("pd",sv(D.depts),"",()=>{DDV.pp=pick(DDV.pd,DDV.pp);const w=document.querySelector("#ppw");if(w)w.innerHTML=ppHtml()});
+ const ok=await modal(p["닉네임"]?"인원 수정":"신규 인원 등록",`<label style="margin-bottom:10px">닉네임${p["닉네임"]?" (수정 불가)":""}<input class="in" id="fn" value="${esc(p["닉네임"]||"")}" ${p["닉네임"]?"readonly":""}></label>`+`<label>계급${dd("pr",sv(D.ranks))}</label><label style="margin-top:10px">부서${deptHtml}</label><label style="margin-top:10px;margin-bottom:10px">직책<span id="ppw" style="display:block">${ppHtml()}</span></label>`+f("fe","겸직",p["겸직"])+f("fj","임관일",p["임관일"]||D.today,"date"),
+  [{t:"취소",c:"ln",v:0},{t:"저장",v:1,on:async m=>{const r=await api("savePerson",{nick:m.querySelector("#fn").value.trim(),rank:DDV.pr,dept:DDV.pd,post:DDV.pp,extra:m.querySelector("#fe").value.trim(),join:m.querySelector("#fj").value,promo:p["진급일"]});if(!r.ok){await alertM("저장 실패",esc(r.msg));return false}}}]);
  if(ok){await refresh();render()}
 }
 async function ensureLogin(){
