@@ -59,6 +59,14 @@ aside{height:100vh;height:100dvh}
 #bar{position:fixed;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--teal2),#e8b04a,var(--teal2));background-size:200% 100%;animation:mv 1s linear infinite;opacity:0;transition:opacity .15s;z-index:60;pointer-events:none}
 @keyframes mv{to{background-position:-200% 0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* 날짜 선택(스크롤 형식 커스텀 UI) */
+.dp{cursor:pointer;background:#fff}
+.dpw{display:flex;gap:8px;position:relative;height:200px;user-select:none}
+.dpc{flex:1;overflow-y:auto;scroll-snap-type:y mandatory;padding:80px 0;scrollbar-width:none;text-align:center;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.dpc::-webkit-scrollbar{display:none}
+.dpc div{height:40px;line-height:40px;scroll-snap-align:center;color:var(--sub);cursor:pointer}
+.dpc div.on{color:var(--teal);font-weight:700;font-size:16px}
+.dpm{position:absolute;left:0;right:0;top:80px;height:40px;border-top:1px solid var(--teal2);border-bottom:1px solid var(--teal2);background:rgba(68,127,141,.08);pointer-events:none}
 </style>
 </head>
 <body>
@@ -71,8 +79,8 @@ aside{height:100vh;height:100dvh}
 /* ★ 설정은 이 한 줄뿐입니다: Apps Script 배포 후 받은 웹앱 URL을 붙여넣으세요 */
 const API = "https://script.google.com/macros/s/AKfycbxmp1vY3GWOLqXNFohaI8YV3g-CjVAIJ8jeI74BPEQMQ3kJCBuBEW39F4-Cft1J-55v-Q/exec";
 
-const MENU=[["조회",[["profile","개인 자력 조회"],["promo","인사변동 조회"],["disc","징계 조회"],["post","보직 조회"],["roster","인원 현황표"]]],["신청",[["leave","휴가 신청"],["move","전입·전출 신청"]]],["관리",[["admin","관리자 대시보드"]]]];
-let D=null,view="profile",tok=sessionStorage.getItem("k")||"",DDV={},ONDD={},atab="queue",ADM={};
+const MENU=[["조회",[["profile","개인 자력 조회"],["promo","인사변동 조회"],["disc","징계 조회"],["roster","인원 현황표"]]],["신청",[["leave","휴가 신청"],["move","전입·전출 신청"]]],["관리",[["admin","관리자 대시보드"]]]];
+let D=null,view="profile",tok=sessionStorage.getItem("k")||"",DDV={fpromom:"이후",fdiscm:"이후"},ONDD={},atab="queue",ADM={},F={promo:"",disc:""};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const days=s=>Math.floor((new Date(D.today)-new Date(s))/864e5)+1;
@@ -109,13 +117,45 @@ function modal(title,body,btns){return new Promise(res=>{const m=document.create
 const alertM=(t,msg)=>modal(t,`<p>${msg}</p>`,[{t:"확인",v:1}]);
 const confirmM=(t,msg)=>modal(t,`<p>${msg}</p>`,[{t:"취소",c:"ln",v:0},{t:"확인",v:1}]);
 
+/* ── 커스텀 날짜 선택 (년/월/일 스크롤) ── */
+const dpIn=(id,v,min,extra)=>`<input class="in dp" id="${id}" type="text" readonly value="${esc(v||"")}"${min?` data-min="${esc(min)}"`:""}${extra||""}>`;
+function pickDate(inp){
+ const min=inp.dataset.min||"",t=D.today,p2=n=>String(n).padStart(2,"0");
+ const dim=(y,m)=>new Date(y,m,0).getDate();
+ let [y,m,d]=(inp.value||t).split("-").map(Number);
+ const S={y,m,d},R={y:[Math.min(2000,y),Math.max(+t.slice(0,4)+10,y)],m:[1,12],d:[1,dim(y,m)]};
+ const sfx={y:"년",m:"월",d:"일"};
+ modal("날짜 선택",`<div class="dpw"><div class="dpc" data-c="y"></div><div class="dpc" data-c="m"></div><div class="dpc" data-c="d"></div><div class="dpm"></div></div><p class="note" id="dpv" style="text-align:center;margin:10px 0 0"></p>`,
+  [{t:"취소",c:"ln",v:0},{t:"확인",v:1,on:async()=>{
+    const ny=rd("y"),nm=rd("m"),nd=Math.min(rd("d"),dim(ny,nm)),v=`${ny}-${p2(nm)}-${p2(nd)}`;
+    if(min&&v<min){await alertM("날짜 확인",`${esc(min)} 이후의 날짜를 선택하세요.`);return false}
+    inp.value=v;inp.dispatchEvent(new Event("change",{bubbles:true}))}}]);
+ const ovs=document.querySelectorAll(".ov"),m_=ovs[ovs.length-1];
+ const col=c=>m_.querySelector(`[data-c="${c}"]`);
+ const rd=c=>{const e=col(c),a=R[c][0],b=R[c][1];return Math.max(a,Math.min(b,a+Math.round(e.scrollTop/40)))};
+ const upd=()=>{const el=m_.querySelector("#dpv");if(el)el.textContent=`${S.y}-${p2(S.m)}-${p2(S.d)}`};
+ const draw=c=>{const e=col(c),a=R[c][0],b=R[c][1];e.innerHTML=Array.from({length:b-a+1},(_,i)=>`<div data-n="${a+i}" class="${a+i===S[c]?"on":""}">${a+i}${sfx[c]}</div>`).join("");e.scrollTop=(S[c]-a)*40};
+ ["y","m","d"].forEach(c=>{
+  draw(c);const e=col(c);let tm;
+  e.onscroll=()=>{clearTimeout(tm);tm=setTimeout(()=>{
+   const v=rd(c);if(v===S[c])return;S[c]=v;
+   e.querySelectorAll("div").forEach(x=>x.classList.toggle("on",+x.dataset.n===v));
+   if(c!=="d"){const n=dim(S.y,S.m);if(n!==R.d[1]||S.d>n){if(S.d>n)S.d=n;R.d=[1,n];draw("d")}}
+   upd()},90)};
+  e.onclick=ev=>{const x=ev.target.closest("[data-n]");if(x)e.scrollTo({top:(+x.dataset.n-R[c][0])*40,behavior:"smooth"})};
+ });
+ upd();
+ requestAnimationFrame(()=>["y","m","d"].forEach(c=>{col(c).scrollTop=(S[c]-R[c][0])*40}));
+}
+
 /* ── 커스텀 드롭다운 ── */
-function dd(id,items,ph,onpick){ONDD[id]=onpick;const it=items.find(i=>i.v===DDV[id]);
- return `<div class="dd" data-dd="${id}"><button type="button" class="ddb">${esc(it?it.l:(ph||"선택하세요"))}</button><div class="ddl">${items.length>7?'<input class="dds" placeholder="검색">':""}${items.map(i=>`<div class="ddi" data-v="${esc(i.v)}">${esc(i.l)}</div>`).join("")}</div></div>`}
+function dd(id,items,ph,onpick,minSearch){ONDD[id]=onpick;const it=items.find(i=>i.v===DDV[id]);
+ return `<div class="dd" data-dd="${id}"><button type="button" class="ddb">${esc(it?it.l:(ph||"선택하세요"))}</button><div class="ddl">${items.length>(minSearch??7)?'<input class="dds" placeholder="검색">':""}${items.map(i=>`<div class="ddi" data-v="${esc(i.v)}">${esc(i.l)}</div>`).join("")}</div></div>`}
 const sv=a=>a.map(x=>({v:x,l:x}));
 document.addEventListener("click",e=>{
  if(!e.target.closest("aside,#mb"))side(false);
  if(e.target.closest(".dds"))return; // 검색창을 눌러도 목록이 닫히지 않게
+ const dp=e.target.closest(".dp");if(dp){pickDate(dp);return}
  const b=e.target.closest(".ddb");document.querySelectorAll(".dd.open").forEach(d=>{if(!b||d!==b.parentNode)d.classList.remove("open")});
  if(b){b.parentNode.classList.toggle("open");return}
  const i=e.target.closest(".ddi");if(i){e.preventDefault(); // label 안에서 버튼이 다시 눌려 목록이 재오픈되는 것 방지
@@ -126,6 +166,8 @@ document.addEventListener("click",e=>{
  const a=e.target.closest("[data-a]");if(a){if(a.classList.contains("ld"))return;a.classList.add("ld");Promise.resolve(act(a.dataset.a,a.dataset.id,a.dataset.id2)).finally(()=>a.classList.remove("ld"))}
 });
 document.addEventListener("input",e=>{if(e.target.classList.contains("dds")){const q=e.target.value.trim().toLowerCase();e.target.parentNode.querySelectorAll(".ddi").forEach(x=>x.style.display=x.textContent.toLowerCase().includes(q)?"":"none")}});
+/* 조회 화면의 기준일 선택 시 필터 반영 */
+document.addEventListener("change",e=>{const k=e.target.dataset&&e.target.dataset.f;if(k){F[k]=e.target.value;render()}});
 $("#mb").onclick=()=>side(!$("#side").classList.contains("open"));
 $("#xb").onclick=$("#bd").onclick=()=>side(false);
 document.addEventListener("keydown",e=>{if(e.key==="Escape")side(false)});
@@ -136,21 +178,25 @@ $("#rf").onclick=async()=>{const b=$("#rf");if(b.classList.contains("spin"))retu
 
 /* ── 화면 ── */
 const nickItems=()=>D.people.map(p=>({v:p["닉네임"],l:`${p["닉네임"]} (${p["계급"]} · ${p["부서"]})`}));
+/* 조회 필터: 닉네임(드롭다운) + 기준일(스크롤 날짜 선택) + 이전/이후 */
+const filt=k=>`<div class="card"><h2>조회 조건</h2><div class="form"><label>닉네임${dd("f"+k,[{v:"",l:"전체"}].concat(nickItems()),"전체",()=>render(),2)}</label><label>기준일<input class="in dp" id="fd_${k}" type="text" readonly data-f="${k}" placeholder="날짜 선택" value="${esc(F[k])}"></label><label>기준일 기준${dd("f"+k+"m",[{v:"이후",l:"이후"},{v:"이전",l:"이전"}],"이후",()=>render())}</label><div><button class="btn ln" data-a="clearF" data-id="${k}">조건 초기화</button></div></div><p class="note" style="margin:12px 0 0">기준일 이후 = 기준일 포함 그 이후, 기준일 이전 = 기준일 포함 그 이전</p></div>`;
+const fl=(k,r)=>{const n=DDV["f"+k],d=F[k],m=DDV["f"+k+"m"]||"이후";return r.filter(x=>(!n||x["닉네임"]===n)&&(!d||(m==="이후"?x["일자"]>=d:x["일자"]<=d)))};
 const V={};
 V.profile=()=>{const n=DDV.pn,p=D.people.find(x=>x["닉네임"]===n);
- let h=`<div class="card"><label style="max-width:360px">조회 대상${dd("pn",nickItems(),"닉네임 선택",()=>render())}</label></div>`;
+ let h=`<div class="card"><label style="max-width:360px">조회 대상${dd("pn",nickItems(),"닉네임 선택",()=>render(),1)}</label></div>`;
  if(!p)return h+`<div class="empty">조회할 인원을 선택하세요.</div>`;
  const lv=D.onLeave.includes(n);
  return h+`<div class="card"><h2>${esc(n)} ${lv?pill("ok","휴가 중"):pill("no","휴가 아님")}</h2><div class="grid"><div><span>계급</span><b>${esc(p["계급"])}</b></div><div><span>부서</span><b>${esc(p["부서"])}</b></div><div><span>직책</span><b>${esc(p["직책"])}${p["겸직"]?" / "+esc(p["겸직"]):""}</b></div><div><span>임관일</span><b>${esc(p["임관일"])}</b></div><div><span>진급일</span><b>${esc(p["진급일"])}</b></div><div><span>복무일</span><b>${days(p["임관일"])}일</b></div></div></div>`+
  `<div class="card"><h2>징계 이력</h2>${tbl(["일자","내용"],D.disc.filter(x=>x["닉네임"]===n).map(x=>[x["일자"],L(x["내용"])]),"징계 이력이 없습니다.")}</div>`+
  `<div class="card"><h2>복무 이력</h2>${tbl(["일자","구분","내용"],D.hist.filter(x=>x["닉네임"]===n).sort((a,b)=>b["일자"].localeCompare(a["일자"])).map(x=>[x["일자"],x["구분"],L(x["내용"])]))}</div>`};
-V.promo=()=>`<div class="card"><h2>현재 계급</h2>${tbl(["닉네임","계급","임관일","진급일","복무일"],D.people.map(p=>[esc(p["닉네임"]),p["계급"],p["임관일"],p["진급일"],days(p["임관일"])+"일"]))}</div><div class="card"><h2>인사변동 이력</h2>${tbl(["일자","닉네임","내용"],D.hist.filter(x=>x["구분"]==="진급").sort((a,b)=>b["일자"].localeCompare(a["일자"])).map(x=>[x["일자"],esc(x["닉네임"]),L(x["내용"])]),"인사변동 이력이 없습니다.")}</div>`;
-V.disc=()=>`<div class="card"><h2>징계 조회</h2>${tbl(["일자","닉네임","내용"],D.disc.map(x=>[x["일자"],esc(x["닉네임"]),L(x["내용"])]),"등록된 징계 내역이 없습니다.")}</div>`;
-V.post=()=>D.depts.map(d=>`<div class="card"><h2>${esc(d)}</h2>${tbl(["직책","닉네임","계급","겸직"],D.posts.filter(b=>b["부서"]===d).map(b=>{const h=D.people.filter(p=>p["부서"]===d&&p["직책"]===b["직책"]);return h.length?h.map(p=>[b["직책"],esc(p["닉네임"]),p["계급"],esc(p["겸직"])]):[[b["직책"],pill("wait","공석"),"",""]]}).flat())}</div>`).join("");
-V.roster=()=>`<div class="card"><h2>부서별 인원</h2><div class="grid">${D.depts.map(d=>`<div><span>${esc(d)}</span><b>${D.people.filter(p=>p["부서"]===d).length}명</b></div>`).join("")}<div><span>전체</span><b>${D.people.length}명</b></div></div></div>`+D.depts.map(d=>`<div class="card"><h2>${esc(d)}</h2>${tbl(["닉네임","계급","직책","임관일","진급일","휴가","복무일"],D.people.filter(p=>p["부서"]===d).map(p=>[esc(p["닉네임"]),p["계급"],esc(p["직책"]),p["임관일"],p["진급일"],D.onLeave.includes(p["닉네임"])?pill("ok","O"):pill("no","X"),days(p["임관일"])+"일"]),"소속 인원이 없습니다.")}</div>`).join("");
+V.promo=()=>{const n=DDV.fpromo,act_=n||F.promo;
+ return filt("promo")+`<div class="card"><h2>현재 계급</h2>${tbl(["닉네임","계급","임관일","진급일","복무일"],D.people.filter(p=>!n||p["닉네임"]===n).map(p=>[esc(p["닉네임"]),p["계급"],p["임관일"],p["진급일"],days(p["임관일"])+"일"]))}</div><div class="card"><h2>인사변동 이력</h2>${tbl(["일자","닉네임","내용"],fl("promo",D.hist.filter(x=>x["구분"]==="진급")).sort((a,b)=>b["일자"].localeCompare(a["일자"])).map(x=>[x["일자"],esc(x["닉네임"]),L(x["내용"])]),act_?"조건에 맞는 기록이 없습니다.":"인사변동 이력이 없습니다.")}</div>`};
+V.disc=()=>{const act_=DDV.fdisc||F.disc;
+ return filt("disc")+`<div class="card"><h2>징계 조회</h2>${tbl(["일자","닉네임","내용"],fl("disc",D.disc).map(x=>[x["일자"],esc(x["닉네임"]),L(x["내용"])]),act_?"조건에 맞는 기록이 없습니다.":"등록된 징계 내역이 없습니다.")}</div>`};
+V.roster=()=>`<div class="card"><h2>부서별 인원</h2><div class="grid">${D.depts.map(d=>`<div><span>${esc(d)}</span><b>${D.people.filter(p=>p["부서"]===d).length}명</b></div>`).join("")}<div><span>전체</span><b>${D.people.length}명</b></div></div></div>`+D.depts.map(d=>`<div class="card"><h2>${esc(d)}</h2>${tbl(["닉네임","계급","직책","임관일","진급일","휴가","복무일","겸직"],D.people.filter(p=>p["부서"]===d).map(p=>[esc(p["닉네임"]),p["계급"],esc(p["직책"]),p["임관일"],p["진급일"],D.onLeave.includes(p["닉네임"])?pill("ok","O"):pill("no","X"),days(p["임관일"])+"일",esc(p["겸직"])]),"소속 인원이 없습니다.")}</div>`).join("");
 const flow=()=>`<div class="card"><h2>결재 과정</h2><p class="note" style="margin:0">신청자 → ${[1,2,3].map(i=>esc(D.config["결재"+i])).join(" → ")} → 결과 확인</p></div>`;
-V.leave=()=>flow()+`<div class="card"><h2>휴가 신청서</h2><div class="form"><label>신청자${dd("ln",nickItems(),"닉네임 선택")}</label><label>시작일<input class="in" type="date" id="lf" min="${D.today}" value="${D.today}"></label><label>종료일<input class="in" type="date" id="lt" min="${D.today}" value="${D.today}"></label><label class="full">사유<textarea class="in" id="lr" rows="2"></textarea></label><div class="full"><button class="btn" data-a="sendLeave">휴가 신청</button></div></div></div>`;
-V.move=()=>flow()+`<div class="card"><h2>전입·전출 신청서</h2><div class="form"><label>대상${dd("mn",nickItems(),"닉네임 선택")}</label><label>이동할 부서${dd("md",sv(D.depts),"부서 선택")}</label><label class="full">사유<textarea class="in" id="mr" rows="2"></textarea></label><div class="full"><button class="btn" data-a="sendMove">신청</button></div></div></div>`;
+V.leave=()=>flow()+`<div class="card"><h2>휴가 신청서</h2><div class="form"><label>신청자${dd("ln",nickItems(),"닉네임 선택",null,1)}</label><label>시작일${dpIn("lf",D.today,D.today)}</label><label>종료일${dpIn("lt",D.today,D.today)}</label><label class="full">사유<textarea class="in" id="lr" rows="2"></textarea></label><div class="full"><button class="btn" data-a="sendLeave">휴가 신청</button></div></div></div>`;
+V.move=()=>flow()+`<div class="card"><h2>전입·전출 신청서</h2><div class="form"><label>대상${dd("mn",nickItems(),"닉네임 선택",null,1)}</label><label>이동할 부서${dd("md",sv(D.depts),"부서 선택")}</label><label class="full">사유<textarea class="in" id="mr" rows="2"></textarea></label><div class="full"><button class="btn" data-a="sendMove">신청</button></div></div></div>`;
 
 /* ── 관리자 대시보드 ── */
 V.admin=()=>{
@@ -160,14 +206,14 @@ V.admin=()=>{
   const row=r=>[r["번호"],r["구분"],esc(r["신청자"]),r["구분"]==="휴가"?r["시작일"]+" ~ "+r["종료일"]:"→ "+esc(r["내용"]),L(r["사유"]),r["상태"]==="진행"?pill("wait",esc(D.config["결재"+(+r["단계"]+1)])):pill(r["상태"]==="승인"?"ok":"no",r["상태"]),r["상태"]==="진행"?`<button class="btn sm" data-a="ok" data-id="${r["번호"]}">${r["단계"]==2?"승인":"상신"}</button> <button class="btn sm rd" data-a="rej" data-id="${r["번호"]}">반려</button>`:"-"];
   return head+`<div class="card"><h2>결재 대기 (${prog.length}건)</h2>${tbl(["번호","구분","신청자","기간 / 내용","사유","단계","처리"],prog.map(row),"대기 중인 결재가 없습니다.")}</div><div class="card"><h2>처리 완료 내역</h2>${tbl(["번호","구분","신청자","기간 / 내용","사유","상태"],q.filter(r=>r["상태"]!=="진행").reverse().slice(0,30).map(r=>{const x=row(r);x.splice(6,1);return x}),"처리된 건이 없습니다.")}</div>`}
  if(atab==="records")return head+`<div class="card"><h2>인원 관리 <button class="btn sm" data-a="addP" style="float:right">+ 신규 등록</button></h2>${tbl(["닉네임","계급","부서","직책","휴가","관리"],D.people.map(p=>[esc(p["닉네임"]),p["계급"],p["부서"],esc(p["직책"]),D.onLeave.includes(p["닉네임"])?pill("ok","휴가 중"):pill("no","아님"),`<button class="btn sm ln" data-a="leaveP" data-id="${esc(p["닉네임"])}">휴가 설정</button> `+`<button class="btn sm ln" data-a="editP" data-id="${esc(p["닉네임"])}">수정</button> <button class="btn sm rd" data-a="delP" data-id="${esc(p["닉네임"])}">삭제</button>`]))}</div>`;
- return head+`<div class="card"><h2>징계 기록 추가</h2><div class="form"><label>대상${dd("dn",nickItems(),"닉네임 선택")}</label><label>일자<input class="in" type="date" id="dd1" value="${D.today}"></label><label class="full">내용<input class="in" id="dt"></label><div><button class="btn" data-a="addD">기록</button></div></div></div><div class="card"><h2>징계 목록</h2>${tbl(["일자","닉네임","내용","삭제"],D.disc.map(x=>[x["일자"],esc(x["닉네임"]),L(x["내용"]),`<button class="btn sm rd" data-a="delD" data-id="${esc(x["닉네임"])}" data-id2="${esc(x["일자"])}|${esc(x["내용"])}">삭제</button>`]),"기록이 없습니다.")}</div>`;
+ return head+`<div class="card"><h2>징계 기록 추가</h2><div class="form"><label>대상${dd("dn",nickItems(),"닉네임 선택",null,1)}</label><label>일자${dpIn("dd1",D.today)}</label><label class="full">내용<input class="in" id="dt"></label><div><button class="btn" data-a="addD">기록</button></div></div></div><div class="card"><h2>징계 목록</h2>${tbl(["일자","닉네임","내용","삭제"],D.disc.map(x=>[x["일자"],esc(x["닉네임"]),L(x["내용"]),`<button class="btn sm rd" data-a="delD" data-id="${esc(x["닉네임"])}" data-id2="${esc(x["일자"])}|${esc(x["내용"])}">삭제</button>`]),"기록이 없습니다.")}</div>`;
 };
 
 async function personForm(p){
  p=p||{};["pr","pd","pp"].forEach(k=>delete DDV[k]);DDV.pr=p["계급"]||D.ranks[0];DDV.pd=p["부서"]||D.depts[0];
  const pick=(dept,cur)=>{const l=PL(dept);return l.includes(cur)?cur:(l.includes(D.config["기본직책"])?D.config["기본직책"]:l[0])};
  DDV.pp=pick(DDV.pd,p["직책"]);
- const f=(id,l,v,t)=>`<label style="margin-bottom:10px">${l}<input class="in" id="${id}" type="${t||"text"}" value="${esc(v||"")}"></label>`;
+ const f=(id,l,v,t)=>t==="date"?`<label style="margin-bottom:10px">${l}${dpIn(id,v)}</label>`:`<label style="margin-bottom:10px">${l}<input class="in" id="${id}" type="${t||"text"}" value="${esc(v||"")}"></label>`;
  /* 부서를 바꾸면 해당 부서의 직책 목록으로 교체 */
  const ppHtml=()=>dd("pp",sv(PL(DDV.pd)));
  const deptHtml=dd("pd",sv(D.depts),"",()=>{DDV.pp=pick(DDV.pd,DDV.pp);const w=document.querySelector("#ppw");if(w)w.innerHTML=ppHtml()});
@@ -184,6 +230,7 @@ async function loadAdmin(){const r=await api("queue");if(r.auth){return false}AD
 
 async function act(a,id,id2){
  if(a==="tab"){atab=id;render();if(id==="queue")loadAdmin().then(()=>{if(view==="admin"&&atab==="queue")render()})}
+ else if(a==="clearF"){F[id]="";DDV["f"+id]="";DDV["f"+id+"m"]="이후";render()}
  else if(a==="logout"){tok="";sessionStorage.removeItem("k");go("profile")}
  else if(a==="sendLeave"||a==="sendMove"){const lv=a==="sendLeave";
   const r=await api("request",lv?{type:"휴가",nick:DDV.ln,from:$("#lf").value,to:$("#lt").value,reason:$("#lr").value}:{type:"전입전출",nick:DDV.mn,info:DDV.md,reason:$("#mr").value});
@@ -192,7 +239,7 @@ async function act(a,id,id2){
  else if(a==="ok"||a==="rej"){if(!await confirmM(a==="ok"?"결재 진행":"반려","이 건을 처리할까요?"))return;
   const r=await api("decide",{id,approve:a==="ok"});if(!r.ok)await alertM("처리 실패",esc(r.msg));await loadAdmin();await refresh();render()}
  else if(a==="leaveP"){const on=D.onLeave.includes(id),fail=async x=>{if(!x.ok){await alertM("실패",esc(x.msg));return false}};
-  const r=await modal("휴가 설정 · "+esc(id),`<p class="note">현재 상태: ${on?"휴가 중":"휴가 아님"}</p><div class="form"><label>시작일<input class="in" type="date" id="ls" value="${D.today}"></label><label>종료일<input class="in" type="date" id="le" value="${D.today}"></label></div>`,
+  const r=await modal("휴가 설정 · "+esc(id),`<p class="note">현재 상태: ${on?"휴가 중":"휴가 아님"}</p><div class="form"><label>시작일${dpIn("ls",D.today)}</label><label>종료일${dpIn("le",D.today)}</label></div>`,
    [{t:"닫기",c:"ln",v:0}].concat(on?[{t:"휴가 해제",c:"rd",v:2,on:async()=>fail(await api("clearLeave",{nick:id}))}]:[]).concat([{t:"휴가 등록",v:1,on:async m=>fail(await api("setLeave",{nick:id,from:m.querySelector("#ls").value,to:m.querySelector("#le").value}))}]));
   if(r){await refresh();await loadAdmin();render()}}
  else if(a==="addP")personForm();
